@@ -1,61 +1,113 @@
 //
-//  ContentView.swift
+//  ContentTry.swift
 //  Days
 //
-//  Created by Dimitris Kern on 16.07.25.
+//  Created by Dimitris Kern on 18.07.25.
 //
 
 import SwiftUI
+import Foundation
 import SwiftData
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
+    @Environment(\.modelContext) private var model
+    @Query private var countdowns: [CountdownEvent]
+    
+    @State private var isAddingEvent: Bool = false
+    @State private var selectedCountdown: CountdownEvent?
+    
+        
+        var body: some View {
+                NavigationStack {
+                    contentView
+                }
+                .sheet(isPresented: $isAddingEvent, content:
+                        {
+                    EventView(name: "", notes: "", start: Date(), end: Date(timeIntervalSinceNow: 86401))
+                })
+                
+        }
 
-    var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
+            // Extracted main content into a separate view
+            private var contentView: some View {
+                ZStack(alignment: .bottom) {
+                    countdownList
+                    addButton
+                }
+                .navigationTitle("Countdowns")
+                .navigationDestination(for: CountdownEvent.self) { countdown in
+                    EventView(name: countdown.name, notes: countdown.notes, start: countdown.start, end: countdown.end)
+                }
+                
+                .navigationDestination(isPresented: Binding(
+                            get: { selectedCountdown != nil },
+                            set: { if !$0 { selectedCountdown = nil } }
+                        )) {
+                            if let countdown = selectedCountdown {
+                                EventView(name: countdown.name, notes: countdown.notes, start: countdown.start, end: countdown.end)
+                            }
+                        }
+                
+            }
+
+            // Extracted List view
+            private var countdownList: some View {
+                List {
+                    ForEach(countdowns) { countdown in
+                        countdownRow(countdown: countdown)
                     }
                 }
-                .onDelete(perform: deleteItems)
             }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
+
+            // Extracted row view for each countdown
+            private func countdownRow(countdown: CountdownEvent) -> some View {
+                HStack {
+                    RoundedRectangle(cornerRadius: 5)
+                        .frame(width: 20, height: 20)
+                        .foregroundStyle(countdown.displayWidgetColor)
+                    Text(countdown.name)
+                    Spacer()
+                    HStack{
+                        Text(formatCountdown(from: countdown.end))
+                        NavigationLink(value: countdown) {
+                        }
                     }
                 }
+                .padding(8)
+                .swipeActions(edge: .trailing) {
+                    Button("Delete", systemImage: "trash.fill") {
+                        model.delete(countdown)
+                        try? model.save()
+                    }
+                    .tint(.red)
+                }
+                .swipeActions(edge: .leading) {
+                    Button("Edit", systemImage: "pencil") {
+                        
+                        selectedCountdown = countdown
+                    }
+                        
+                    .tint(.blue)
+                }
+                    .navigationDestination(for: CountdownEvent.self) { countdown in
+                        EventView(name: countdown.name, notes: countdown.notes, start: countdown.start, end: countdown.end)
+                    }
             }
-        } detail: {
-            Text("Select an item")
-        }
-    }
 
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
-        }
-    }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
+            // Extracted Add button
+            private var addButton: some View {
+                    Button("Add", systemImage: "plus.circle") {
+                        isAddingEvent = true
+                    }
+                    
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: 20))
+                    .tint(.indigo)
+                }
             }
-        }
-    }
-}
+    
 
 #Preview {
     ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
+        .modelContainer(for: CountdownEvent.self)
 }
